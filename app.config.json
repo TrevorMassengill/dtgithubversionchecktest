@@ -1,9 +1,9 @@
 {
   "$schema": "./.dt-app/app.config.schema.json",
-  "environmentUrl": "https://environment-url/",
+  "environmentUrl": "ENV/",
   "app": {
     "name": "githubsync",
-    "version": "0.0.0",
+    "version": "1.0.0",
     "description": "A starting project with routing, fetching data, and charting",
     "id": "my.githubsync",
     "scopes": [

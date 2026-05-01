@@ -1,89 +1,103 @@
 import React, { useState, useEffect } from "react";
-import { Paragraph } from "@dynatrace/strato-components/typography";
+import { Paragraph, Strong } from "@dynatrace/strato-components/typography";
 import { MessageContainer } from '@dynatrace/strato-components/content';
+import { effectivePermissionsClient } from '@dynatrace-sdk/client-platform-management-service';
+import { ExternalLink } from '@dynatrace/strato-components/typography';
 
-// 1. Import your local config directly into the component
-// (Adjust the relative path based on where VersionChecker is located in your project)
+// Make sure to import useAppFunction from the correct DT package
+import { useAppFunction } from '@dynatrace-sdk/react-hooks';
+
 import appConfig from "../../../app.config.json";
 
 interface VersionCheckerProps {
-  githubConfigUrl: string;
+    repoPath: string;
 }
 
-export const VersionChecker = ({ githubConfigUrl }: VersionCheckerProps) => {
-  // 2. Extract the local version automatically
-  const currentVersion = appConfig.app.version;
+export const VersionChecker = ({ repoPath }: VersionCheckerProps) => {
+    const [permissions, setPermissions] = useState<any>(null);
 
-  const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [isChecking, setIsChecking] = useState(true);
-  const [hasConnectionError, setHasConnectionError] = useState(false);
+    useEffect(() => {
+        const fetchPermissions = async () => {
+            try {
+                const result = await effectivePermissionsClient.resolveEffectivePermissions({
+                    body: {
+                        permissions: [
+                            {
+                                permission: 'app-engine:apps:install'
+                            }
+                        ],
+                    },
+                });
+                
+                setPermissions(result); 
+            } catch (error) {
+                console.error("Error fetching permissions:", error);
+            }
+        };
 
-  useEffect(() => {
-    const checkVersion = async () => {
-      try {
-        const response = await fetch(githubConfigUrl, {
-          cache: "no-store", 
-        });
-        
-        if (!response.ok) {
-          throw new Error("Failed to fetch version file");
-        }
+        fetchPermissions();
+    }, []); 
 
-        const data = await response.json();
-        
-        // 3. Extract the version from the remote app.config.json payload
-        if (data && data.app && data.app.version) {
-          setLatestVersion(data.app.version);
+    const currentVersion = appConfig.app.version;
+
+    const { data: latestVersion, isLoading, error } = useAppFunction<string>({
+        name: 'githubversioncheck',
+        data: repoPath + "/main/app.config.json", // Construct the path to the version.json file in the repo
+        responseType: 'text',
+    });
+
+    if (isLoading) {
+        return null; 
+    }
+
+    if (error) {
+        return (
+            <MessageContainer variant="critical">
+                <MessageContainer.Prefix />                
+                <MessageContainer.Title>Failed to check for app updates:</MessageContainer.Title>
+                <MessageContainer.Description>Ensure <Strong>raw.githubusercontent.com</Strong> is added to your External requests in Settings.</MessageContainer.Description>
+            </MessageContainer>
+        );
+    }
+
+    const isUpdateAvailable = latestVersion && latestVersion !== currentVersion;
+
+    if (isUpdateAvailable) {
+        // Safely check the permissions object. 
+        // Depending on the exact SDK version, the array might be at the root or under a 'permissions' property.
+        // We also check for both the boolean true and the string "true" to be safe.
+        const permissionsArray = permissions?.permissions || permissions;
+        console.log("Effective permissions:", permissionsArray);
+        const hasInstallPermission = permissionsArray?.[0]?.granted === true || permissionsArray?.[0]?.granted === "true";
+
+        if (hasInstallPermission) {
+            return (
+                <MessageContainer variant="warning">
+                    <MessageContainer.Prefix />
+                    <MessageContainer.Title>A new version of the app is available.</MessageContainer.Title>
+                    <MessageContainer.Description>
+                        <ExternalLink href={`https://github.com/${repoPath}`}>
+                            GitHub Repository
+                        </ExternalLink>
+                    </MessageContainer.Description>
+                </MessageContainer>
+            );
         } else {
-          throw new Error("Version property not found in remote JSON");
+            return (
+                <MessageContainer variant="warning">
+                    <MessageContainer.Prefix />
+                    <MessageContainer.Title>A new version of the app is available, but you do not have the correct permission to update it.</MessageContainer.Title>
+                    <MessageContainer.Description>
+                        Please contact an administrator to update or request the <Strong>app-engine:apps:install</Strong> permission.
+                    </MessageContainer.Description>
+                </MessageContainer>
+            );
         }
+    }
 
-      } catch (error) {
-        console.error("Error checking app version:", error);
-        setHasConnectionError(true);
-      } finally {
-        setIsChecking(false);
-      }
-    };
+    if (latestVersion) {
+        return null; 
+    }
 
-    checkVersion();
-  }, [githubConfigUrl]);
-
-  if (isChecking) {
-    return null; 
-  }
-
-  if (hasConnectionError) {
-    return (
-      <MessageContainer variant="critical">
-        <MessageContainer.Prefix />
-        <MessageContainer.Description>
-          Github URLs have not been added to outbound connection rules.
-        </MessageContainer.Description>
-      </MessageContainer>
-    );
-  }
-
-  const isUpdateAvailable = latestVersion && latestVersion !== currentVersion;
-
-  if (isUpdateAvailable) {
-    return (
-      <MessageContainer variant="warning">
-        <MessageContainer.Prefix />
-        <MessageContainer.Description>
-          A new version of the app is available.
-        </MessageContainer.Description>
-      </MessageContainer>
-    );
-  }
-
-  if (latestVersion) {
-    return (
-      <Paragraph>
-        You are on the latest version ({currentVersion}).
-      </Paragraph>
-    );
-  }
-
-  return null; 
+    return null;
 };
