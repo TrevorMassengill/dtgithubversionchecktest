@@ -1,5 +1,4 @@
 import React from "react";
-
 import { useCurrentTheme } from "@dynatrace/strato-components/core";
 import { Flex } from "@dynatrace/strato-components/layouts";
 import {
@@ -7,10 +6,16 @@ import {
   Paragraph,
   Strong,
 } from "@dynatrace/strato-components/typography";
+
 import { Card } from "../components/Card";
+import { VersionChecker } from "../components/VersionChecker";
+
+// Update this URL to point directly to the app.config.json on GitHub
+const GITHUB_CONFIG_URL = "https://raw.githubusercontent.com/<YOUR_GITHUB_NAME>/<YOUR_REPO_NAME>/main/app.config.json";
 
 export const Home = () => {
   const theme = useCurrentTheme();
+  
   return (
     <Flex flexDirection="column" alignItems="center" padding={32}>
       <img
@@ -19,9 +24,13 @@ export const Home = () => {
         width={150}
         height={150}
         style={{ paddingBottom: 32 }}
-      ></img>
+      />
 
       <Heading>Welcome To Your Dynatrace App</Heading>
+
+      {/* The component handles everything locally, just feed it the remote URL */}
+      <VersionChecker githubConfigUrl={GITHUB_CONFIG_URL} />
+
       <Paragraph>
         Edit <Strong>ui/app/pages/Home.tsx</Strong> and save to reload the app.
       </Paragraph>
